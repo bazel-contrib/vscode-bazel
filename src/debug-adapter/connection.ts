@@ -14,8 +14,8 @@
 
 import { EventEmitter } from "events";
 import * as net from "net";
-import * as protobuf from "protobufjs";
 import { skylark_debugging } from "../protos";
+import { DebugEventDecoder } from "./debug_event_decoder";
 
 /**
  * Manages the connection between the debug adapter and the debugging server
@@ -29,14 +29,7 @@ export class BazelDebugConnection extends EventEmitter {
   /** The socket used to connect to the debugging server in Bazel. */
   private socket: net.Socket | null = null;
 
-  /**
-   * A buffer that stores data read from the socket until a complete message is
-   * available.
-   */
-  private buffer: Buffer = Buffer.alloc(0);
-
-  /** Reads protobuf messages from the buffer. */
-  private reader: protobuf.Reader = protobuf.Reader.create(this.buffer);
+  private readonly decoder = new DebugEventDecoder();
 
   /**
    * A monotonically increasing sequence number used to uniquely identify
@@ -146,63 +139,20 @@ export class BazelDebugConnection extends EventEmitter {
     socket.connect(port, host);
   }
 
-  /**
-   * Consumes a chunk of data from the socket and decodes an event/response out
-   * of the data received so far, if possible.
-   *
-   * If there is not enough data in the buffer for a full event, this method
-   * tracks the chunk and then the connection waits for more data to try to
-   * decode again.
-   *
-   * @param chunk A chunk of bytes from the socket.
-   */
+  /** Routes complete messages, leaving partial messages buffered for the next chunk. */
   private consumeChunk(chunk: Buffer) {
-    let event: skylark_debugging.DebugEvent | null = null;
-    this.append(chunk);
-
-    while (true) {
-      try {
-        event = skylark_debugging.DebugEvent.decodeDelimited(this.reader);
-      } catch (err) {
-        // This occurs if there is a partial message in the buffer; stop reading
-        // and wait for more data.
-        return;
-      }
-
-      this.collapse();
-
-      // Do the right thing whether the sequence number comes in as either a
-      // number or a Long (which is an object with separate low/high ints.)
-      if (event.sequenceNumber.toString() !== "0") {
-        const handler = this.pendingResolvers.get(
-          event.sequenceNumber.toString(),
-        );
+    for (const event of this.decoder.push(chunk)) {
+      // Protobuf represents sequence numbers as either numbers or Long objects.
+      const sequenceNumber = event.sequenceNumber.toString();
+      if (sequenceNumber === "0") {
+        this.emit("event", event);
+      } else {
+        const handler = this.pendingResolvers.get(sequenceNumber);
         if (handler) {
-          this.pendingResolvers.delete(event.sequenceNumber.toString());
+          this.pendingResolvers.delete(sequenceNumber);
           handler(event);
         }
-      } else {
-        this.emit("event", event);
       }
     }
-  }
-
-  /** Appends a chunk of data to the buffer, resizing it as needed. */
-  private append(chunk: Buffer) {
-    // The reader's position indicates where it last stopped trying to read
-    // data from the buffer. In the event of an unsuccessful read, this tells
-    // us how much data is in the buffer.
-    const pos = this.reader.pos;
-    const newBuffer = Buffer.alloc(pos + chunk.byteLength);
-    this.buffer.copy(newBuffer, 0);
-    chunk.copy(newBuffer, pos);
-    this.buffer = newBuffer;
-    this.reader = protobuf.Reader.create(this.buffer);
-  }
-
-  /** Collapses the buffer so that any data already read is removed. */
-  private collapse() {
-    this.buffer = this.buffer.slice(this.reader.pos);
-    this.reader = protobuf.Reader.create(this.buffer);
   }
 }
