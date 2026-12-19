@@ -102,8 +102,11 @@ ts_config(
 )
 
 # Tests that run under plain mocha instead of inside VS Code (see
-# //test:tool_checksums below).
-_NODE_TESTS = ["tool_checksums_validator.test.ts"]
+# test targets below).
+_NODE_TESTS = [
+    "debug_event_decoder.test.ts",
+    "tool_checksums_validator.test.ts",
+]
 
 # Compile the test .ts files to JS so vscode-test (mocha) has files to
 # run. The tests' `../src/*` imports resolve against the .d.ts files that
@@ -233,4 +236,16 @@ mocha_bin.mocha_test(
         "//:node_modules",
     ],
     tags = ["requires-network"],
+)
+
+mocha_bin.mocha_test(
+    name = "debug_event_decoder",
+    size = "small",
+    args = ["test/debug_event_decoder.test.js"],
+    data = [
+        ":node_tests_tsc",
+        "//:node_modules",
+        "//:protos_lib",
+        "//:tsc",
+    ],
 )
