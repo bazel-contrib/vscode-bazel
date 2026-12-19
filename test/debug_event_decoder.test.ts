@@ -68,4 +68,18 @@ describe("DebugEventDecoder", () => {
       [paused.toJSON()],
     );
   });
+
+  it("keeps decoding after a malformed message body", () => {
+    const errors: unknown[] = [];
+    const decoder = new DebugEventDecoder((error) => errors.push(error));
+    // A one-byte body with an unterminated protobuf tag.
+    const malformed = Buffer.from([1, 128]);
+    const bytes = Buffer.concat([encode(reply), malformed, encode(paused)]);
+    assert.deepStrictEqual(
+      decoder.push(bytes).map((event) => event.toJSON()),
+      [reply.toJSON(), paused.toJSON()],
+    );
+    assert.deepStrictEqual(decoder.push(Buffer.alloc(0)), []);
+    assert.strictEqual(errors.length, 1);
+  });
 });

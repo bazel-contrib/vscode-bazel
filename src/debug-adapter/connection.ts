@@ -29,7 +29,7 @@ export class BazelDebugConnection extends EventEmitter {
   /** The socket used to connect to the debugging server in Bazel. */
   private socket: net.Socket | null = null;
 
-  private readonly decoder = new DebugEventDecoder();
+  private readonly decoder: DebugEventDecoder;
 
   /**
    * A monotonically increasing sequence number used to uniquely identify
@@ -66,6 +66,9 @@ export class BazelDebugConnection extends EventEmitter {
   ) {
     super();
 
+    this.decoder = new DebugEventDecoder((error) => {
+      this.logger(`Skipping malformed Bazel debug event: ${String(error)}`);
+    });
     this.tryToConnect(host, port);
   }
 

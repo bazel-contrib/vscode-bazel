@@ -19,6 +19,8 @@ import { skylark_debugging } from "../protos";
 export class DebugEventDecoder {
   private buffer: Buffer = Buffer.alloc(0);
 
+  public constructor(private onDecodeError?: (error: unknown) => void) {}
+
   public push(chunk: Buffer): skylark_debugging.DebugEvent[] {
     this.buffer =
       this.buffer.length === 0 ? chunk : Buffer.concat([this.buffer, chunk]);
@@ -42,11 +44,16 @@ export class DebugEventDecoder {
         break;
       }
 
-      events.push(
-        skylark_debugging.DebugEvent.decode(
-          this.buffer.subarray(reader.pos, end),
-        ),
-      );
+      try {
+        events.push(
+          skylark_debugging.DebugEvent.decode(
+            this.buffer.subarray(reader.pos, end),
+          ),
+        );
+      } catch (error) {
+        // This frame is complete, so its length gives us the next boundary.
+        this.onDecodeError?.(error);
+      }
       offset = end;
       reader.pos = end;
     }
