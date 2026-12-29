@@ -424,24 +424,24 @@ describe("Bazel Utils: locateFile", () => {
   });
 
   it("locates a file in a folder but in no Bazel workspace", async () => {
-    // Simulate opening the repository's test/ directory, which has no
-    // workspace marker file at or above it, as the VS Code folder.
-    const testDirectory = path.dirname(workspacePath);
+    // Simulate a VS Code folder without a marker file at or above it. It must
+    // be outside the checkout, which has one at its root.
+    const { directory, file } = createOutsideFile(false);
     sandbox.stub(vscode.workspace, "getWorkspaceFolder").returns({
-      uri: vscode.Uri.file(testDirectory),
+      uri: vscode.Uri.file(directory),
       name: "test",
       index: 0,
     });
     await pin(workspacePath);
 
-    const location = locateFile(path.join(testDirectory, "BUILD"));
+    const location = locateFile(file);
 
     assert.strictEqual(location.kind, "noWorkspace");
     assert.deepStrictEqual(location.root, {
       path: workspacePath,
       pinned: true,
     });
-    assert.strictEqual(location.folder?.uri.fsPath, testDirectory);
+    assert.strictEqual(location.folder?.uri.fsPath, directory);
   });
 
   it("locates an ignored file", async () => {
@@ -460,17 +460,15 @@ describe("Bazel Utils: locateFile", () => {
         .resolves(undefined);
     });
 
-    function notifiedMessage(fsPath: string): string {
+    function notifiedMessage(
+      fsPath: string,
+      start = "This file does not belong to the active Bazel workspace",
+    ): string {
       assert.strictEqual(notifyIfUnsupported(fsPath), true);
       assert.strictEqual(showInfoMessage.callCount, 1);
       const message = showInfoMessage.firstCall.args[0] as string;
       // Notifications only show their beginning until expanded.
-      assert.ok(
-        message.startsWith(
-          "This file does not belong to the active Bazel workspace",
-        ),
-        message,
-      );
+      assert.ok(message.startsWith(start), message);
       return message;
     }
 
@@ -501,7 +499,10 @@ describe("Bazel Utils: locateFile", () => {
     it("names the setting for an ignored file", async () => {
       await ignore(["pkg1"]);
 
-      const message = notifiedMessage(rootBuildFile);
+      const message = notifiedMessage(
+        rootBuildFile,
+        "Bazel features are unavailable for this file",
+      );
 
       assert.ok(message.includes("bazel.workspace.pathsToIgnore"), message);
     });

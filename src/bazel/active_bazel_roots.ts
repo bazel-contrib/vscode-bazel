@@ -18,6 +18,7 @@ import {
   BUILD_FILE_CHANGE_DELAY_MS,
   CoalescingRunner,
 } from "../extension/coalescing_runner";
+import { getPathsToIgnore } from "../extension/configuration";
 import { affectsRenamedSetting } from "../extension/settings_migration";
 import { logInfo } from "../extension/logger";
 import { ActiveBazelRoot, resolveActiveBazelRoot } from "./bazel_utils";
@@ -58,7 +59,9 @@ interface TrackedFolder {
 
 /**
  * Keeps track of the active Bazel root of every VS Code workspace folder (see
- * `resolveActiveBazelRoot`) and fires an event whenever one changes.
+ * `resolveActiveBazelRoot`) and fires an event whenever one changes. A change
+ * of `bazel.workspace.pathsToIgnore` fires for every folder, as it changes
+ * which files Bazel features are available for.
  *
  * Re-resolves `BUILD_FILE_CHANGE_DELAY_MS` after the last change to
  * `bazel.workspace.path` or `bazel.workspace.pathsToIgnore`, to the set of
@@ -68,11 +71,15 @@ interface TrackedFolder {
 export class ActiveBazelRoots implements vscode.Disposable {
   private readonly onDidChangeEmitter =
     new vscode.EventEmitter<ActiveBazelRootChange>();
-  /** Fires once per folder whose active root changed. */
+  /**
+   * Fires once per folder whose active root changed, and once per folder when
+   * the ignored paths changed.
+   */
   public readonly onDidChange = this.onDidChangeEmitter.event;
 
   private readonly folders = new Map<string, TrackedFolder>();
   private readonly disposables: vscode.Disposable[] = [];
+  private pathsToIgnore = JSON.stringify(getPathsToIgnore());
   private readonly updater = new CoalescingRunner(
     BUILD_FILE_CHANGE_DELAY_MS,
     () => this.update(),
@@ -112,17 +119,23 @@ export class ActiveBazelRoots implements vscode.Disposable {
 
   /** Re-resolves every folder's root and fires for those that changed. */
   public update(): void {
+    const pathsToIgnore = JSON.stringify(getPathsToIgnore());
+    const ignoredPathsChanged = pathsToIgnore !== this.pathsToIgnore;
+    this.pathsToIgnore = pathsToIgnore;
     const current = new Set<string>();
     for (const folder of vscode.workspace.workspaceFolders ?? []) {
       const key = folder.uri.toString();
       current.add(key);
       const tracked = this.folders.get(key);
       const root = resolveActiveBazelRoot(folder);
-      if (tracked && sameRoot(tracked.root, root)) {
+      const rootChanged = !tracked || !sameRoot(tracked.root, root);
+      if (!rootChanged && !ignoredPathsChanged) {
         continue;
       }
       this.folders.set(key, { folder, root });
-      logInfo(describeRoot(folder, root));
+      if (rootChanged) {
+        logInfo(describeRoot(folder, root));
+      }
       this.onDidChangeEmitter.fire({
         folder,
         previous: tracked?.root,

@@ -29,6 +29,16 @@ describe("ActiveBazelRoots", () => {
       .update("path", configuredPath, vscode.ConfigurationTarget.Workspace);
   }
 
+  async function ignore(pathsToIgnore: string[] | undefined): Promise<void> {
+    await vscode.workspace
+      .getConfiguration("bazel.workspace")
+      .update(
+        "pathsToIgnore",
+        pathsToIgnore,
+        vscode.ConfigurationTarget.Workspace,
+      );
+  }
+
   beforeEach(() => {
     roots = new ActiveBazelRoots();
     changes = [];
@@ -38,6 +48,7 @@ describe("ActiveBazelRoots", () => {
   afterEach(async () => {
     roots.dispose();
     await pin(undefined);
+    await ignore(undefined);
   });
 
   it("fires when the pin changes the root", async () => {
@@ -59,6 +70,15 @@ describe("ActiveBazelRoots", () => {
     roots.update();
 
     assert.deepStrictEqual(changes, []);
+  });
+
+  it("fires once when only the ignored paths change", async () => {
+    await ignore(["pkg1"]);
+    roots.update();
+    roots.update();
+
+    assert.strictEqual(changes.length, 1);
+    assert.deepStrictEqual(changes[0].current, changes[0].previous);
   });
 
   it("re-resolves on its own after a setting change", async () => {

@@ -378,7 +378,11 @@ export function describeUnsupportedFile(
   const lead = "This file does not belong to the active Bazel workspace";
   const unavailable = "Bazel features are unavailable for it.";
   if (location.kind === "ignored") {
-    return `${lead}: it matches bazel.workspace.pathsToIgnore. ${unavailable}`;
+    // The file may well be inside the active root, so don't claim otherwise.
+    return (
+      "Bazel features are unavailable for this file: " +
+      "it matches bazel.workspace.pathsToIgnore."
+    );
   }
   const { folder, root } = location;
   let activeWorkspace: string;
