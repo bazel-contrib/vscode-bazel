@@ -10,8 +10,17 @@ import * as sinon from "sinon";
 export function useFakeTimers(
   sandbox: sinon.SinonSandbox | typeof sinon = sinon,
 ): sinon.SinonFakeTimers {
-  return sandbox.useFakeTimers({
+  const clock = sandbox.useFakeTimers({
     shouldClearNativeTimers: true,
     toFake: ["setTimeout", "clearTimeout"],
   });
+  // VS Code's own code can schedule a timer while the fakes are installed.
+  // Dropping it can stall VS Code for the rest of the run (e.g. no more
+  // diagnostic change events), so run what is pending before restoring.
+  const restore = clock.restore.bind(clock);
+  clock.restore = () => {
+    clock.runToLast();
+    restore();
+  };
+  return clock;
 }
