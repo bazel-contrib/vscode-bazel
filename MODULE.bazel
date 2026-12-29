@@ -44,7 +44,6 @@ npm.npm_translate_lock(
     # the root node_modules, which only works in npm's hoisted layout.
     # Hoist them so `//:vsix` can hand them to the vsce tool.
     public_hoist_packages = {
-        "@secretlint/secretlint-formatter-sarif": [""],
         "@secretlint/secretlint-rule-no-dotenv": [""],
         "@secretlint/secretlint-rule-preset-recommend": [""],
     },
