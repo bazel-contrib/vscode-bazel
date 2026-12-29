@@ -247,7 +247,6 @@ copy_to_directory(
 # rule and formatter packages by bare name from the root node_modules. They
 # are hoisted there in MODULE.bazel and handed to the vsce tools here.
 _VSCE_TOOL_DATA = [
-    ":node_modules/@secretlint/secretlint-formatter-sarif",
     ":node_modules/@secretlint/secretlint-rule-no-dotenv",
     ":node_modules/@secretlint/secretlint-rule-preset-recommend",
 ]
