@@ -58,6 +58,9 @@ icon in the status bar) and in the **Bazel** output channel.
   downloaded from the language status item.
 - Set a tool's setting to a concrete path or name to use exactly that tool;
   nothing is downloaded in its place.
+- To use your own build or a fork, set the tool's setting to its path, e.g.
+  `bazel.lsp.command`. The extension only downloads the releases pinned in its
+  own version; there is no setting for another download source.
 
 Features that need a missing tool wait for it and start as soon as it is
 available, without reloading the window.
