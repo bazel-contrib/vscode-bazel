@@ -16,8 +16,7 @@ const [stagingDir, outFile] = process.argv.slice(2).map((p) => path.resolve(p));
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vsix-"));
 const extensionDir = path.join(scratch, "extension");
-fs.cpSync(stagingDir, extensionDir, { recursive: true, dereference: true });
-normalizeModes(extensionDir);
+copyTree(stagingDir, extensionDir);
 
 const result = spawnSync(
   process.execPath,
@@ -36,14 +35,20 @@ if (result.error) {
 }
 process.exit(result.status ?? 1);
 
-function normalizeModes(dir) {
-  fs.chmodSync(dir, 0o755);
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const entryPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      normalizeModes(entryPath);
+// Copies a directory, following symlinks, and gives the copies ordinary modes.
+// Not fs.cpSync: on some Node.js versions it keeps symlinks despite
+// `dereference: true`, and they lead into Bazel's read-only inputs.
+function copyTree(from, to) {
+  fs.mkdirSync(to);
+  fs.chmodSync(to, 0o755);
+  for (const name of fs.readdirSync(from)) {
+    const source = path.join(from, name);
+    const target = path.join(to, name);
+    if (fs.statSync(source).isDirectory()) {
+      copyTree(source, target);
     } else {
-      fs.chmodSync(entryPath, 0o644);
+      fs.copyFileSync(source, target);
+      fs.chmodSync(target, 0o644);
     }
   }
 }
